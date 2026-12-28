@@ -464,15 +464,50 @@
             showToast('Hata detayı panoya kopyalandı.', 'info');
         });
 
-        // ---------- Dosya Okuma (Base64) ----------
+        // ---------- Dosya Okuma (Base64) & Otomatik Sıkıştırma ----------
+        function compressImageDataUrl(dataUrl, maxDim = 1024, quality = 0.80) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    let { width, height } = img;
+                    if (width > maxDim || height > maxDim) {
+                        if (width >= height) {
+                            height = Math.round((height * maxDim) / width);
+                            width = maxDim;
+                        } else {
+                            width = Math.round((width * maxDim) / height);
+                            height = maxDim;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+                    const compressedUrl = canvas.toDataURL('image/jpeg', quality);
+                    resolve({
+                        mimeType: 'image/jpeg',
+                        data: compressedUrl.split(',')[1]
+                    });
+                };
+                img.onerror = () => {
+                    resolve({
+                        mimeType: (dataUrl.split(';')[0].split(':')[1]) || 'image/jpeg',
+                        data: dataUrl.split(',')[1]
+                    });
+                };
+                img.src = dataUrl;
+            });
+        }
+
         function readFileAsData(file) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
-                reader.onload = () => {
-                    const dataUrl = reader.result;
-                    const mimeType = file.type || (dataUrl.split(';')[0].split(':')[1]) || 'image/jpeg';
-                    const base64 = dataUrl.split(',')[1];
-                    resolve({ dataUrl, mimeType, base64, name: file.name });
+                reader.onload = async () => {
+                    const rawDataUrl = reader.result;
+                    const compressed = await compressImageDataUrl(rawDataUrl, 1024, 0.80);
+                    const dataUrl = `data:${compressed.mimeType};base64,${compressed.data}`;
+                    resolve({ dataUrl, mimeType: compressed.mimeType, base64: compressed.data, name: file.name });
                 };
                 reader.onerror = reject;
                 reader.readAsDataURL(file);
@@ -670,7 +705,7 @@
             showToast(`${files.length} kıyafet dolaba eklendi ve kaydedildi.`, 'success');
         });
 
-        // ---------- 2D AI Giydirme (Gemini API) ----------
+        // ---------- 2D AI Giydirme (Vercel Proxy & Otomatik Sıkıştırma) ----------
         let lastResultDataUrl = null;
         const statusBadge = document.getElementById('statusBadge');
         const tryOnBtn = document.getElementById('tryOnBtn');
@@ -699,23 +734,28 @@
             statusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-200';
 
             const cleanedKey = (apiKey || '').trim();
-            // Web sitesi (Vercel) ortamında /api/tryon proxy'sine git; yerel/Canvas önizlemesinde doğrudan Gemini API'ye bağlan
             const isHostedWeb = window.location.protocol === 'https:' && !window.location.hostname.includes('google');
             const apiUrl = isHostedWeb
                 ? '/api/tryon'
                 : `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent${cleanedKey ? `?key=${encodeURIComponent(cleanedKey)}` : ''}`;
 
-            const partsPayload = [
-                {
-                    text: 'Realistic virtual try-on fashion photo. Dress the person in the first image with the exact garment(s) shown in the following clothing image(s). Keep the person\'s face, hair, body pose, proportions, and background consistent with the original photo. Render natural fabric folds, lighting, and shadows.'
-                },
-                { inlineData: { mimeType: modelImage.mimeType, data: modelImage.base64 } },
-                ...selectedGarments.map(g => ({
-                    inlineData: { mimeType: g.mimeType, data: g.base64 }
-                }))
-            ];
-
             try {
+                // Vercel 4.5 MB limitine takılmamak için gönderimden hemen önce tekrar sıkıştır
+                const compressedModel = await compressImageDataUrl(modelImage.dataUrl, 1024, 0.78);
+                const compressedGarments = await Promise.all(
+                    selectedGarments.map(g => compressImageDataUrl(g.dataUrl, 1024, 0.78))
+                );
+
+                const partsPayload = [
+                    {
+                        text: 'Realistic virtual try-on fashion photo. Dress the person in the first image with the exact garment(s) shown in the following clothing image(s). Keep the person\'s face, hair, body pose, proportions, and background consistent with the original photo. Render natural fabric folds, lighting, and shadows.'
+                    },
+                    { inlineData: { mimeType: compressedModel.mimeType, data: compressedModel.data } },
+                    ...compressedGarments.map(g => ({
+                        inlineData: { mimeType: g.mimeType, data: g.data }
+                    }))
+                ];
+
                 const requestBody = isHostedWeb
                     ? { partsPayload, customApiKey: cleanedKey }
                     : { contents: [{ role: 'user', parts: partsPayload }], generationConfig: { responseModalities: ['IMAGE'] } };
