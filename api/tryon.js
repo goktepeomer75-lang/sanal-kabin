@@ -153,43 +153,6 @@ async function tryWithProvider(provider, personPart, garmentPart) {
 
     return await waitForGradioResult(provider.url, prefix, provider.endpoint, eventId);
 }
-            }
-        }
-    }
-
-    throw new Error('Sunucudan zamanında yanıt alınamadı.');
-}
-
-/**
- * Tek bir ücretsiz sağlayıcı üzerinden sanal giydirme işlemini dener.
- */
-async function tryWithProvider(provider, personPart, garmentPart) {
-    const [personPath, garmentPath] = await Promise.all([
-        uploadToGradio(provider.url, provider.uploadPath || '/upload', personPart.data, personPart.mimeType, 'person.jpg'),
-        uploadToGradio(provider.url, provider.uploadPath || '/upload', garmentPart.data, garmentPart.mimeType, 'garment.jpg')
-    ]);
-
-    const callRes = await fetch(`${provider.url}${provider.endpoint}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            data: provider.buildData(personPath, garmentPath)
-        })
-    });
-
-    if (!callRes.ok) {
-        const errText = await callRes.text();
-        throw new Error(`Kuyruğa eklenemedi (HTTP ${callRes.status}): ${errText}`);
-    }
-
-    const callData = await callRes.json();
-    const eventId = callData?.event_id;
-    if (!eventId) {
-        throw new Error('event_id alınamadı.');
-    }
-
-    return await waitForGradioResult(provider.url, provider.endpoint, eventId);
-}
 
 export default async function handler(req, res) {
     // Sadece POST isteklerine izin ver
