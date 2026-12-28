@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sanal Kabin — 2D AI & 3D Avatar</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js Import Map (OrbitControls & GLTFLoader dahil) -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #090611;
+            color: #f8fafc;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .glass-card {
+            background: rgba(20, 15, 30, 0.85);
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(168, 85, 247, 0.16);
+        }
+        .tab-active {
+            background: linear-gradient(135deg, #f43f5e, #8b5cf6);
+            color: #ffffff;
+            box-shadow: 0 4px 14px rgba(244, 63, 94, 0.25);
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            background: #271f33;
+            height: 6px;
+            border-radius: 9999px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -6px;
+            background: linear-gradient(135deg, #f43f5e, #a855f7);
+            height: 18px;
+            width: 18px;
+            border-radius: 9999px;
+            border: 2px solid #fff;
+            box-shadow: 0 0 10px rgba(244, 63, 94, 0.45);
+        }
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #3b2d4e;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-rose-500/30 selection:text-rose-200 pb-10">
+
+    <!-- Üst Menü (Header) -->
+    <header class="sticky top-0 z-40 bg-[#090611]/90 backdrop-blur-md border-b border-fuchsia-500/15">
+        <div class="max-w-7xl mx-auto px-4 h-14 sm:h-16 flex items-center justify-between gap-3">
+            <!-- Sol: Logo ve Başlık -->
+            <div class="flex items-center gap-2.5 shrink-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 via-fuchsia-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-rose-500/20 text-base">
+                    ✨
+                </div>
+                <div class="leading-tight">
+                    <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">Sanal Kabin</h1>
+                    <p class="text-[10px] text-rose-200/70 hidden sm:block">2D AI & 3D Avatar</p>
+                </div>
+            </div>
+
+            <!-- Sağ: API Anahtarı Ayarları Butonu ve Durum Noktası -->
+            <button id="openSettingsBtn" title="API Anahtarı Ayarları"
+                    class="flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-medium transition">
+                <span id="apiStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500 transition-colors"></span>
+                <span>⚙️</span>
+                <span class="hidden sm:inline">API Ayarı</span>
+            </button>
+        </div>
+
+        <!-- Sekmeler -->
+        <div class="max-w-xl mx-auto px-4 pb-3 pt-1">
+            <nav class="grid grid-cols-3 gap-1 bg-white/5 p-1 rounded-2xl border border-white/10">
+                <button data-tab="2d" class="tab-btn tab-active py-2 px-2 rounded-xl text-[11px] sm:text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <span>🪄</span> 2D AI Kabin
+                </button>
+                <button data-tab="3d" class="tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-semibold text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <span>🧊</span> 3D Avatar
+                </button>
+                <button data-tab="fav" class="tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-semibold text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <span>♡</span> Favoriler
+                    <span id="favCountBadge" class="px-1.5 py-0.5 text-[10px] font-bold bg-white/15 text-white rounded-full">0</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Toast Bildirim Alanı -->
+    <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-5 z-50 flex flex-col gap-2 w-[92%] sm:w-full sm:max-w-sm pointer-events-none"></div>
+
+    <!-- Ana İçerik Alanı -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 pt-4">
+
+        <!-- 1. SEKME: 2D AI KABİN -->
+        <section id="tab-2d" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+            <!-- Orta/Üst: Önizleme Ekranı ve Aksiyonlar -->
+            <div class="lg:col-span-6 lg:order-2 flex flex-col gap-3">
+                <div class="glass-card rounded-2xl p-3.5 sm:p-5 shadow-xl flex flex-col gap-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-sm font-semibold text-white">2D AI Sanal Kabin</h2>
+                        <span id="statusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/10 text-slate-300">Hazır</span>
+                    </div>
+
+                    <!-- Gerçek Hata Detayı Kutusu (Kopyalanabilir) -->
+                    <div id="errorBox" class="hidden rounded-xl border border-rose-500/50 bg-rose-950/75 p-3 text-xs text-rose-100">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <span class="font-bold text-rose-300 flex items-center gap-1.5">⚠️ API Hata Detayı</span>
+                            <div class="flex items-center gap-1.5">
+                                <button id="copyErrorBtn" class="px-2.5 py-1 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/30 text-[10px] font-semibold text-white transition">
+                                    Kopyala
+                                </button>
+                                <button id="closeErrorBtn" class="px-1.5 py-0.5 text-rose-300 hover:text-white text-sm leading-none">×</button>
+                            </div>
+                        </div>
+                        <pre id="errorText" class="whitespace-pre-wrap break-all font-mono text-[11px] bg-black/45 rounded-lg p-2.5 border border-rose-500/25 max-h-40 overflow-y-auto select-all text-rose-100"></pre>
+                    </div>
+
+                    <!-- Önizleme Ekranı -->
+                    <div class="relative aspect-[3/4] max-h-[480px] sm:max-h-[540px] w-full rounded-xl bg-black/45 border border-white/10 overflow-hidden flex items-center justify-center">
+                        <div id="resultPlaceholder" class="text-center p-6 max-w-xs">
+                            <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-rose-500/20 to-violet-500/20 border border-rose-400/30 flex items-center justify-center text-2xl">
+                                🪄
+                            </div>
+                            <h3 class="text-sm font-semibold text-white">Kombini Üzerinde Gör</h3>
+                            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                                Fotoğrafını yükle, dolabından kıyafetleri seç ve <strong>Üzerimde Dene (AI)</strong> butonuna dokun.
+                            </p>
+                        </div>
+
+                        <div id="loadingOverlay" class="hidden absolute inset-0 bg-[#090611]/90 backdrop-blur-sm z-20 flex flex-col items-center justify-center p-6 text-center">
+                            <div class="w-12 h-12 rounded-full border-4 border-white/10 border-t-rose-500 animate-spin mb-3"></div>
+                            <p class="text-sm font-semibold text-white">Kombin Hazırlanıyor...</p>
+                            <p class="text-xs text-slate-400 mt-1">Yapay zeka kıyafetleri fotoğrafına uyarlıyor.</p>
+                        </div>
+
+                        <img id="resultImage" src="" alt="AI Sonuç" class="hidden w-full h-full object-contain bg-black">
+                    </div>
+
+                    <!-- Üzerimde Dene Butonu -->
+                    <button id="tryOnBtn"
+                            class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-rose-500 via-fuchsia-500 to-violet-600 hover:brightness-110 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-rose-500/25 transition flex items-center justify-center gap-2 disabled:opacity-50">
+                        <span>🪄</span> Üzerimde Dene (AI)
+                    </button>
+
+                    <!-- Favorilere Kaydet ve İndir -->
+                    <div id="resultActions" class="hidden grid grid-cols-2 gap-2">
+                        <button id="saveFavBtn" class="py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-500/30 text-xs font-semibold transition">
+                            ♡ Favorilere Kaydet
+                        </button>
+                        <a id="downloadBtn" download="sanal-kabin-kombin.png" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/15 text-xs font-semibold text-center transition">
+                            ⬇ Görseli İndir
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sol: Fotoğrafım -->
+            <div class="lg:col-span-3 lg:order-1 glass-card rounded-2xl p-4 shadow-xl flex flex-col gap-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-semibold text-white flex items-center gap-1.5">📷 Fotoğrafım</h3>
+                    <button id="removeModelBtn" class="hidden text-xs text-rose-400 hover:text-rose-300 font-medium">Kaldır</button>
+                </div>
+
+                <label class="cursor-pointer relative aspect-[4/3] w-full rounded-xl border-2 border-dashed border-fuchsia-400/30 bg-black/35 hover:border-rose-400/70 transition overflow-hidden flex flex-col items-center justify-center group">
+                    <input id="modelInput" type="file" accept="image/*" class="hidden">
+                    <div id="modelPrompt" class="text-center p-4">
+                        <div class="text-2xl mb-1.5">🧍</div>
+                        <p class="text-xs font-semibold text-white">Kendi Fotoğrafını Yükle</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Galeri veya kamera</p>
+                    </div>
+                    <img id="modelPreview" src="" alt="Fotoğrafım" class="hidden w-full h-full object-cover">
+                    <div id="modelHoverOverlay" class="hidden absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                        <span class="px-3 py-1.5 rounded-lg bg-slate-900/90 border border-white/15 text-xs text-white font-medium">Değiştir</span>
+                    </div>
+                </label>
+            </div>
+
+            <!-- Sağ: Sanal Dolabım -->
+            <div class="lg:col-span-3 lg:order-3 glass-card rounded-2xl p-4 shadow-xl flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-semibold text-white flex items-center gap-1.5">👕 Sanal Dolabım</h3>
+                    <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-xs font-semibold transition whitespace-nowrap">
+                        + Kıyafet Ekle
+                        <input id="garmentInput" type="file" accept="image/*" multiple class="hidden">
+                    </label>
+                </div>
+
+                <div id="selectedCountInfo" class="text-[11px] text-slate-400">Seçili kıyafet: 0</div>
+
+                <div id="wardrobeGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
+                    <div id="wardrobeEmpty" class="col-span-full py-10 text-center text-xs text-slate-500 border border-dashed border-white/10 rounded-xl">
+                        Henüz kıyafet eklenmedi. Birden fazla kıyafet fotoğrafı yükleyip seçebilirsin.
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. SEKME: 3D AVATAR -->
+        <section id="tab-3d" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <!-- 3D Sahne -->
+            <div class="lg:col-span-8 glass-card rounded-2xl overflow-hidden shadow-xl relative">
+                <div id="threeContainer" class="w-full h-[430px] sm:h-[520px] touch-none"></div>
+
+                <!-- Üst Kontroller: GLB Yükle & Mankene Dön -->
+                <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+                    <div class="flex flex-wrap gap-2 pointer-events-auto">
+                        <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-violet-600 hover:brightness-110 text-white text-xs font-semibold shadow-lg transition flex items-center gap-1.5">
+                            <span>📂</span> .glb / .gltf Avatar Yükle
+                            <input id="glbInput" type="file" accept=".glb,.gltf" class="hidden">
+                        </label>
+                        <button id="resetMannequinBtn" class="hidden px-3 py-1.5 rounded-xl bg-black/75 hover:bg-black/90 border border-white/20 text-white text-xs font-semibold backdrop-blur-md transition">
+                            Mankene Dön
+                        </button>
+                    </div>
+                    <span id="avatarModeBadge" class="px-2.5 py-1 rounded-lg bg-black/65 border border-white/15 text-[11px] font-medium text-rose-200 backdrop-blur-md">
+                        Parametrik Manken
+                    </span>
+                </div>
+
+                <!-- Alt Bilgi & Kamera Açıları -->
+                <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-black/75 backdrop-blur-md p-1 rounded-xl border border-white/15">
+                    <button data-cam="front" class="cam-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold text-white hover:bg-rose-500 transition">Ön</button>
+                    <button data-cam="side" class="cam-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold text-white hover:bg-rose-500 transition">Yan</button>
+                    <button data-cam="back" class="cam-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold text-white hover:bg-rose-500 transition">Arka</button>
+                </div>
+            </div>
+
+            <!-- Sağ: Vücut Ölçüleri Paneli -->
+            <div class="lg:col-span-4 glass-card rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col gap-4">
+                <div>
+                    <h3 class="text-sm font-semibold text-white">📏 Vücut Ölçüleri</h3>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Sürgüleri kaydırarak 3D manken oranlarını güncelle.</p>
+                </div>
+
+                <!-- Kadın / Erkek Oranı Butonları -->
+                <div class="grid grid-cols-2 gap-1.5 bg-black/35 p-1 rounded-xl border border-white/10">
+                    <button id="genderFemaleBtn" class="py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-rose-500 to-fuchsia-500 text-white transition">
+                        Kadın Oranı
+                    </button>
+                    <button id="genderMaleBtn" class="py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">
+                        Erkek Oranı
+                    </button>
+                </div>
+
+                <div class="space-y-4 text-xs">
+                    <div>
+                        <div class="flex justify-between mb-1.5">
+                            <span class="text-slate-300">Boy</span>
+                            <span id="valHeight" class="text-rose-300 font-semibold">168 cm</span>
+                        </div>
+                        <input id="sliderHeight" type="range" min="145" max="205" step="1" value="168" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-1.5">
+                            <span class="text-slate-300">Omuz</span>
+                            <span id="valShoulder" class="text-rose-300 font-semibold">0.94x</span>
+                        </div>
+                        <input id="sliderShoulder" type="range" min="0.80" max="1.35" step="0.01" value="0.94" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-1.5">
+                            <span class="text-slate-300">Bel</span>
+                            <span id="valWaist" class="text-rose-300 font-semibold">0.88x</span>
+                        </div>
+                        <input id="sliderWaist" type="range" min="0.70" max="1.40" step="0.01" value="0.88" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-1.5">
+                            <span class="text-slate-300">Basen</span>
+                            <span id="valHip" class="text-rose-300 font-semibold">1.10x</span>
+                        </div>
+                        <input id="sliderHip" type="range" min="0.80" max="1.45" step="0.01" value="1.10" class="w-full">
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-300 leading-relaxed">
+                    <strong>Gerçekçi 3D Yüz İçin:</strong> Avaturn veya Ready Player Me gibi bir serviste selfie ile oluşturduğun <code>.glb</code> dosyasını yükleyerek 360° inceleyebilirsin.
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. SEKME: FAVORİLER -->
+        <section id="tab-fav" class="hidden">
+            <div class="glass-card rounded-2xl p-4 sm:p-5 shadow-xl min-h-[400px]">
+                <div class="mb-4">
+                    <h2 class="text-sm sm:text-base font-bold text-white">Favori Kombinlerim</h2>
+                    <p class="text-xs text-slate-400">Kaydettiğin kombinler bu cihazın tarayıcı hafızasında saklanır.</p>
+                </div>
+
+                <div id="favGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- API Anahtarı Ayarları Modalı -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#161021] border border-fuchsia-500/25 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">⚙️ Gemini API Anahtarı Ayarları</h3>
+                <button id="closeSettingsBtn" class="text-slate-400 hover:text-white text-lg leading-none px-1">×</button>
+            </div>
+            <div class="p-5 flex flex-col gap-3.5">
+                <p class="text-xs text-slate-300 leading-relaxed">
+                    Anahtarın yalnızca bu tarayıcıda (<code>localStorage</code>) saklanır ve kaydedilirken başındaki/sonundaki boşluklar otomatik temizlenir.
+                </p>
+                <div>
+                    <label for="apiKeyInput" class="block text-xs font-semibold text-rose-200 mb-1.5">Google AI Studio API Anahtarı</label>
+                    <input id="apiKeyInput" type="password" placeholder="AIzaSy... veya AQ...."
+                           class="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                </div>
+                <div class="flex items-center justify-between pt-2">
+                    <button id="clearKeyBtn" class="text-xs text-rose-400 hover:text-rose-300 font-medium">Anahtarı Sil</button>
+                    <div class="flex gap-2">
+                        <button id="cancelSettingsBtn" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-white/10">Kapat</button>
+                        <button id="saveKeyBtn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-rose-500 to-violet-600 text-white shadow">Kaydet</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+        // ---------- Yardımcı Bildirim (Toast) ----------
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            const styles = {
+                info: 'bg-slate-900/95 border-white/15 text-white',
+                success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-100',
+                error: 'bg-rose-950/95 border-rose-500/40 text-rose-100',
+                warning: 'bg-amber-950/95 border-amber-500/40 text-amber-100'
+            };
+            el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-2xl text-xs font-medium transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            el.textContent = message;
+            container.appendChild(el);
+            requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                el.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => el.remove(), 300);
+            }, 3500);
+        }
+
+        // ---------- Sekme Yönetimi ----------
+        const tabButtons = document.querySelectorAll('.tab-btn');
+        tabButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = btn.dataset.tab;
+                tabButtons.forEach(b => {
+                    b.classList.remove('tab-active');
+                    b.classList.add('text-slate-300');
+                });
+                btn.classList.add('tab-active');
+                btn.classList.remove('text-slate-300');
+
+                ['2d', '3d', 'fav'].forEach(t => {
+                    document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
+                });
+
+                if (target === '3d') {
+                    setTimeout(resizeThree, 60);
+                } else if (target === 'fav') {
+                    renderFavorites();
+                }
+            });
+        });
+
+        // ---------- API Anahtarı Yönetimi (localStorage + .trim()) ----------
+        let apiKey = (localStorage.getItem('sanal_kabin_api_key') || '').trim();
+        const apiStatusDot = document.getElementById('apiStatusDot');
+        const settingsModal = document.getElementById('settingsModal');
+        const apiKeyInput = document.getElementById('apiKeyInput');
+
+        function updateApiStatusDot() {
+            apiStatusDot.className = apiKey
+                ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)] transition-colors'
+                : 'w-2.5 h-2.5 rounded-full bg-slate-500 transition-colors';
+        }
+        updateApiStatusDot();
+
+        document.getElementById('openSettingsBtn').addEventListener('click', () => {
+            apiKeyInput.value = apiKey;
+            settingsModal.classList.remove('hidden');
+        });
+        document.getElementById('closeSettingsBtn').addEventListener('click', () => settingsModal.classList.add('hidden'));
+        document.getElementById('cancelSettingsBtn').addEventListener('click', () => settingsModal.classList.add('hidden'));
+        document.getElementById('saveKeyBtn').addEventListener('click', () => {
+            apiKey = apiKeyInput.value.trim();
+            if (apiKey) {
+                localStorage.setItem('sanal_kabin_api_key', apiKey);
+                showToast('API anahtarı kaydedildi.', 'success');
+            } else {
+                localStorage.removeItem('sanal_kabin_api_key');
+                showToast('API anahtarı temizlendi.', 'info');
+            }
+            updateApiStatusDot();
+            settingsModal.classList.add('hidden');
+            hideErrorBox();
+        });
+        document.getElementById('clearKeyBtn').addEventListener('click', () => {
+            apiKey = '';
+            apiKeyInput.value = '';
+            localStorage.removeItem('sanal_kabin_api_key');
+            updateApiStatusDot();
+            showToast('API anahtarı silindi.', 'info');
+        });
+
+        // ---------- Hata Kutusu Kontrolleri ----------
+        const errorBox = document.getElementById('errorBox');
+        const errorText = document.getElementById('errorText');
+
+        function showErrorBox(text) {
+            errorText.textContent = text;
+            errorBox.classList.remove('hidden');
+        }
+        function hideErrorBox() {
+            errorBox.classList.add('hidden');
+        }
+        document.getElementById('closeErrorBtn').addEventListener('click', hideErrorBox);
+        document.getElementById('copyErrorBtn').addEventListener('click', () => {
+            const ta = document.createElement('textarea');
+            ta.value = errorText.textContent;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            showToast('Hata detayı panoya kopyalandı.', 'info');
+        });
+
+        // ---------- Dosya Okuma (Base64) ----------
+        function readFileAsData(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const dataUrl = reader.result;
+                    const mimeType = file.type || (dataUrl.split(';')[0].split(':')[1]) || 'image/jpeg';
+                    const base64 = dataUrl.split(',')[1];
+                    resolve({ dataUrl, mimeType, base64, name: file.name });
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // ---------- IndexedDB Kalıcı Hafıza (SanalKabinDB) ----------
+        const DB_NAME = 'SanalKabinDB';
+        const DB_VERSION = 1;
+        let dbInstance = null;
+
+        function openDatabase() {
+            return new Promise((resolve, reject) => {
+                if (dbInstance) return resolve(dbInstance);
+                const req = indexedDB.open(DB_NAME, DB_VERSION);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains('model')) {
+                        db.createObjectStore('model', { keyPath: 'id' });
+                    }
+                    if (!db.objectStoreNames.contains('garments')) {
+                        db.createObjectStore('garments', { keyPath: 'id' });
+                    }
+                    if (!db.objectStoreNames.contains('favorites')) {
+                        db.createObjectStore('favorites', { keyPath: 'id' });
+                    }
+                };
+                req.onsuccess = (e) => {
+                    dbInstance = e.target.result;
+                    resolve(dbInstance);
+                };
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function dbPut(storeName, value) {
+            const db = await openDatabase();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
+                const req = store.put(value);
+                req.onsuccess = () => resolve(true);
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function dbDelete(storeName, key) {
+            const db = await openDatabase();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
+                const req = store.delete(key);
+                req.onsuccess = () => resolve(true);
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function dbGet(storeName, key) {
+            const db = await openDatabase();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readonly');
+                const store = tx.objectStore(storeName);
+                const req = store.get(key);
+                req.onsuccess = () => resolve(req.result || null);
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function dbGetAll(storeName) {
+            const db = await openDatabase();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readonly');
+                const store = tx.objectStore(storeName);
+                const req = store.getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        // ---------- Fotoğrafım Yükleme ----------
+        let modelImage = null;
+
+        function applyModelImageUI(imgData) {
+            if (!imgData) {
+                document.getElementById('modelPreview').src = '';
+                document.getElementById('modelPreview').classList.add('hidden');
+                document.getElementById('modelPrompt').classList.remove('hidden');
+                document.getElementById('modelHoverOverlay').classList.add('hidden');
+                document.getElementById('removeModelBtn').classList.add('hidden');
+                return;
+            }
+            document.getElementById('modelPreview').src = imgData.dataUrl;
+            document.getElementById('modelPreview').classList.remove('hidden');
+            document.getElementById('modelPrompt').classList.add('hidden');
+            document.getElementById('modelHoverOverlay').classList.remove('hidden');
+            document.getElementById('removeModelBtn').classList.remove('hidden');
+        }
+
+        document.getElementById('modelInput').addEventListener('change', async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+                modelImage = await readFileAsData(file);
+                applyModelImageUI(modelImage);
+                await dbPut('model', { id: 'current_model', ...modelImage });
+                showToast('Fotoğrafın yüklendi ve kalıcı olarak kaydedildi!', 'success');
+            } catch {
+                showToast('Fotoğraf okunamadı veya kaydedilemedi.', 'error');
+            }
+        });
+
+        document.getElementById('removeModelBtn').addEventListener('click', async () => {
+            modelImage = null;
+            document.getElementById('modelInput').value = '';
+            applyModelImageUI(null);
+            try {
+                await dbDelete('model', 'current_model');
+                showToast('Fotoğrafın hafızadan kaldırıldı.', 'info');
+            } catch {
+                showToast('Fotoğraf kaldırılırken hata oluştu.', 'warning');
+            }
+        });
+
+        // ---------- Sanal Dolabım (Çoklu Yükleme / Seçme) ----------
+        let garments = []; // { id, dataUrl, base64, mimeType, name, selected, createdAt }
+
+        function renderWardrobe() {
+            const grid = document.getElementById('wardrobeGrid');
+            const selectedCount = garments.filter(g => g.selected).length;
+            document.getElementById('selectedCountInfo').textContent = `Seçili kıyafet: ${selectedCount}`;
+
+            if (garments.length === 0) {
+                grid.innerHTML = `<div class="col-span-full py-10 text-center text-xs text-slate-500 border border-dashed border-white/10 rounded-xl">Henüz kıyafet eklenmedi. Birden fazla kıyafet fotoğrafı yükleyip seçebilirsin.</div>`;
+                return;
+            }
+
+            grid.innerHTML = garments.map(g => `
+                <div data-id="${g.id}" class="garment-card relative aspect-[3/4] rounded-xl overflow-hidden cursor-pointer border-2 transition bg-black/40 ${g.selected ? 'border-rose-500 ring-2 ring-rose-500/25' : 'border-white/10'}">
+                    <img src="${g.dataUrl}" alt="${g.name}" class="w-full h-full object-cover">
+                    <button data-del="${g.id}" title="Kıyafeti Sil" class="del-garment absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-black/80 hover:bg-rose-600 text-slate-200 hover:text-white border border-white/15 text-xs font-bold flex items-center justify-center transition z-10">×</button>
+                    ${g.selected ? `<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold shadow">Seçili</span>` : ''}
+                </div>
+            `).join('');
+
+            grid.querySelectorAll('.garment-card').forEach(card => {
+                card.addEventListener('click', async (e) => {
+                    if (e.target.closest('.del-garment')) return;
+                    const item = garments.find(g => g.id === card.dataset.id);
+                    if (item) {
+                        item.selected = !item.selected;
+                        renderWardrobe();
+                        try {
+                            await dbPut('garments', item);
+                        } catch {}
+                    }
+                });
+            });
+
+            grid.querySelectorAll('.del-garment').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    const delId = btn.dataset.del;
+                    garments = garments.filter(g => g.id !== delId);
+                    renderWardrobe();
+                    try {
+                        await dbDelete('garments', delId);
+                        showToast('Kıyafet dolaptan silindi.', 'info');
+                    } catch {
+                        showToast('Kıyafet silinirken hata oluştu.', 'warning');
+                    }
+                });
+            });
+        }
+
+        document.getElementById('garmentInput').addEventListener('change', async (e) => {
+            const files = Array.from(e.target.files || []);
+            if (!files.length) return;
+            for (const file of files) {
+                try {
+                    const data = await readFileAsData(file);
+                    const newItem = {
+                        id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                        ...data,
+                        selected: true,
+                        createdAt: Date.now()
+                    };
+                    garments.unshift(newItem);
+                    await dbPut('garments', newItem);
+                } catch {
+                    showToast(`${file.name} yüklenemedi veya kaydedilemedi.`, 'error');
+                }
+            }
+            e.target.value = '';
+            renderWardrobe();
+            showToast(`${files.length} kıyafet dolaba eklendi ve kaydedildi.`, 'success');
+        });
+
+        // ---------- 2D AI Giydirme (Gemini API) ----------
+        let lastResultDataUrl = null;
+        const statusBadge = document.getElementById('statusBadge');
+        const tryOnBtn = document.getElementById('tryOnBtn');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const resultPlaceholder = document.getElementById('resultPlaceholder');
+        const resultImage = document.getElementById('resultImage');
+        const resultActions = document.getElementById('resultActions');
+        const downloadBtn = document.getElementById('downloadBtn');
+
+        tryOnBtn.addEventListener('click', async () => {
+            hideErrorBox();
+
+            const selectedGarments = garments.filter(g => g.selected);
+            if (!modelImage) {
+                showToast('Lütfen önce kendi fotoğrafını yükle.', 'warning');
+                return;
+            }
+            if (selectedGarments.length === 0) {
+                showToast('Lütfen Sanal Dolabım bölümünden en az bir kıyafet seç.', 'warning');
+                return;
+            }
+
+            tryOnBtn.disabled = true;
+            loadingOverlay.classList.remove('hidden');
+            statusBadge.textContent = 'İşleniyor...';
+            statusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-200';
+
+            const cleanedKey = (apiKey || '').trim();
+            // Web sitesi (Vercel) ortamında /api/tryon proxy'sine git; yerel/Canvas önizlemesinde doğrudan Gemini API'ye bağlan
+            const isHostedWeb = window.location.protocol === 'https:' && !window.location.hostname.includes('google');
+            const apiUrl = isHostedWeb
+                ? '/api/tryon'
+                : `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent${cleanedKey ? `?key=${encodeURIComponent(cleanedKey)}` : ''}`;
+
+            const partsPayload = [
+                {
+                    text: 'Realistic virtual try-on fashion photo. Dress the person in the first image with the exact garment(s) shown in the following clothing image(s). Keep the person\'s face, hair, body pose, proportions, and background consistent with the original photo. Render natural fabric folds, lighting, and shadows.'
+                },
+                { inlineData: { mimeType: modelImage.mimeType, data: modelImage.base64 } },
+                ...selectedGarments.map(g => ({
+                    inlineData: { mimeType: g.mimeType, data: g.base64 }
+                }))
+            ];
+
+            try {
+                const requestBody = isHostedWeb
+                    ? { partsPayload, customApiKey: cleanedKey }
+                    : { contents: [{ role: 'user', parts: partsPayload }], generationConfig: { responseModalities: ['IMAGE'] } };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                });
+
+                const rawText = await response.text();
+                let data = null;
+                try {
+                    data = JSON.parse(rawText);
+                } catch {}
+
+                if (!response.ok) {
+                    const apiStatus = data?.error?.status || '';
+                    const apiMessage = data?.error?.message || rawText || 'Bilinmeyen sunucu hatası';
+                    throw new Error(`HTTP ${response.status} ${apiStatus}\n${apiMessage}`);
+                }
+
+                const imagePart = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+                if (!imagePart) {
+                    const fallbackText = data?.candidates?.[0]?.content?.parts?.find(p => p.text)?.text || 'Model görsel verisi döndürmedi.';
+                    throw new Error(fallbackText);
+                }
+
+                const mimeType = imagePart.inlineData.mimeType || 'image/png';
+                lastResultDataUrl = `data:${mimeType};base64,${imagePart.inlineData.data}`;
+
+                resultImage.src = lastResultDataUrl;
+                resultImage.classList.remove('hidden');
+                resultPlaceholder.classList.add('hidden');
+                downloadBtn.href = lastResultDataUrl;
+                resultActions.classList.remove('hidden');
+
+                statusBadge.textContent = 'Tamamlandı';
+                statusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-200';
+                showToast('Kombin başarıyla oluşturuldu!', 'success');
+            } catch (err) {
+                console.error(err);
+                showErrorBox(err?.message || String(err));
+                statusBadge.textContent = 'Hata';
+                statusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-200';
+                showToast('API hatası oluştu. Detayları kırmızı kutudan görebilirsin.', 'error');
+            } finally {
+                tryOnBtn.disabled = false;
+                loadingOverlay.classList.add('hidden');
+            }
+        });
+
+        // ---------- Favoriler (IndexedDB) ----------
+        let favorites = [];
+
+        function updateFavCount() {
+            document.getElementById('favCountBadge').textContent = favorites.length;
+        }
+        updateFavCount();
+
+        document.getElementById('saveFavBtn').addEventListener('click', async () => {
+            if (!lastResultDataUrl) return;
+            const favItem = {
+                id: 'fav_' + Date.now(),
+                imageUrl: lastResultDataUrl,
+                date: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }),
+                createdAt: Date.now()
+            };
+            favorites.unshift(favItem);
+            updateFavCount();
+            try {
+                await dbPut('favorites', favItem);
+                showToast('Kombin favorilere kalıcı olarak kaydedildi!', 'success');
+            } catch {
+                showToast('Favori kaydedilirken hata oluştu.', 'warning');
+            }
+        });
+
+        function renderFavorites() {
+            const grid = document.getElementById('favGrid');
+            if (favorites.length === 0) {
+                grid.innerHTML = `<div class="col-span-full py-16 text-center text-xs text-slate-400 border border-dashed border-white/10 rounded-2xl">Henüz kaydedilmiş favori kombinin yok.</div>`;
+                return;
+            }
+
+            grid.innerHTML = favorites.map(fav => `
+                <div class="bg-black/45 border border-white/10 rounded-2xl overflow-hidden flex flex-col">
+                    <div class="aspect-[3/4] bg-black overflow-hidden">
+                        <img src="${fav.imageUrl}" alt="Favori Kombin" class="w-full h-full object-contain">
+                    </div>
+                    <div class="p-3 flex items-center justify-between text-[11px] border-t border-white/10">
+                        <span class="text-slate-400">${fav.date || ''}</span>
+                        <div class="flex items-center gap-3">
+                            <a href="${fav.imageUrl}" download="favori-kombin.png" class="font-semibold text-violet-300 hover:text-violet-200">İndir</a>
+                            <button data-del-fav="${fav.id}" class="del-fav-btn font-semibold text-rose-400 hover:text-rose-300">Sil</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            grid.querySelectorAll('.del-fav-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const delId = btn.dataset.delFav;
+                    favorites = favorites.filter(f => f.id !== delId);
+                    updateFavCount();
+                    renderFavorites();
+                    try {
+                        await dbDelete('favorites', delId);
+                        showToast('Favori kombin silindi.', 'info');
+                    } catch {
+                        showToast('Favori silinirken hata oluştu.', 'warning');
+                    }
+                });
+            });
+        }
+
+        // ---------- Başlangıçta Kayıtlı Verileri Yükle ----------
+        async function loadPersistedData() {
+            try {
+                const savedModel = await dbGet('model', 'current_model');
+                if (savedModel && savedModel.dataUrl) {
+                    modelImage = savedModel;
+                    applyModelImageUI(modelImage);
+                }
+
+                const savedGarments = await dbGetAll('garments');
+                if (savedGarments.length > 0) {
+                    garments = savedGarments.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                    renderWardrobe();
+                }
+
+                const savedFavs = await dbGetAll('favorites');
+                if (savedFavs.length > 0) {
+                    favorites = savedFavs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                    updateFavCount();
+                }
+            } catch (err) {
+                console.warn('IndexedDB verileri yüklenemedi:', err);
+            }
+        }
+        loadPersistedData();
+
+        // ---------- Three.js 3D Avatar ----------
+        const container = document.getElementById('threeContainer');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x110c1c);
+
+        const camera = new THREE.PerspectiveCamera(40, Math.max(container.clientWidth, 1) / Math.max(container.clientHeight, 1), 0.1, 100);
+        camera.position.set(0, 1.35, 3.6);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(container.clientWidth || 320, container.clientHeight || 430);
+        container.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.set(0, 0.92, 0);
+        controls.minDistance = 1.5;
+        controls.maxDistance = 6.0;
+        controls.maxPolarAngle = Math.PI / 2 - 0.02;
+        controls.update();
+
+        // Işıklandırma
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x241936, 1.0));
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+        keyLight.position.set(3, 5, 4);
+        scene.add(keyLight);
+        const rimLight = new THREE.DirectionalLight(0xf43f5e, 0.45);
+        rimLight.position.set(-4, 3, -3);
+        scene.add(rimLight);
+
+        // Zemin Platformu
+        const platform = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.95, 1.02, 0.06, 48),
+            new THREE.MeshStandardMaterial({ color: 0x1a1329, roughness: 0.4, metalness: 0.25 })
+        );
+        platform.position.y = -0.03;
+        scene.add(platform);
+
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.93, 0.95, 48),
+            new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.002;
+        scene.add(ring);
+
+        // Parametrik Manken
+        const mannequin = new THREE.Group();
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6d6e2, roughness: 0.45, metalness: 0.05 });
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 28, 28), skinMat);
+        head.scale.set(0.9, 1.12, 0.95);
+        head.position.y = 1.62;
+
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.052, 0.1, 16), skinMat);
+        neck.position.y = 1.49;
+
+        const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.145, 0.29, 24), skinMat);
+        chest.position.y = 1.30;
+
+        const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.145, 0.20, 24), skinMat);
+        waist.position.y = 1.06;
+
+        const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.20, 24), skinMat);
+        hips.position.y = 0.87;
+
+        const shoulderL = new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 16), skinMat);
+        const shoulderR = shoulderL.clone();
+        shoulderL.position.set(-0.20, 1.40, 0);
+        shoulderR.position.set(0.20, 1.40, 0);
+
+        const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.032, 0.54, 16), skinMat);
+        const armR = armL.clone();
+        armL.position.set(-0.23, 1.11, 0);
+        armR.position.set(0.23, 1.11, 0);
+        armL.rotation.z = -0.10;
+        armR.rotation.z = 0.10;
+
+        const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.046, 0.78, 18), skinMat);
+        const legR = legL.clone();
+        legL.position.set(-0.09, 0.42, 0);
+        legR.position.set(0.09, 0.42, 0);
+
+        const footL = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.065, 0.20), skinMat);
+        const footR = footL.clone();
+        footL.position.set(-0.09, 0.035, 0.04);
+        footR.position.set(0.09, 0.035, 0.04);
+
+        mannequin.add(head, neck, chest, waist, hips, shoulderL, shoulderR, armL, armR, legL, legR, footL, footR);
+        scene.add(mannequin);
+
+        let customAvatar = null;
+
+        function applyBodySliders() {
+            const h = parseFloat(document.getElementById('sliderHeight').value);
+            const sh = parseFloat(document.getElementById('sliderShoulder').value);
+            const wa = parseFloat(document.getElementById('sliderWaist').value);
+            const hi = parseFloat(document.getElementById('sliderHip').value);
+
+            document.getElementById('valHeight').textContent = `${h} cm`;
+            document.getElementById('valShoulder').textContent = `${sh.toFixed(2)}x`;
+            document.getElementById('valWaist').textContent = `${wa.toFixed(2)}x`;
+            document.getElementById('valHip').textContent = `${hi.toFixed(2)}x`;
+
+            const hScale = h / 170;
+            mannequin.scale.y = hScale;
+            chest.scale.set(sh, 1, Math.min(sh, 1.15));
+            shoulderL.position.x = -0.20 * sh;
+            shoulderR.position.x = 0.20 * sh;
+            armL.position.x = -(0.20 * sh + 0.032);
+            armR.position.x = (0.20 * sh + 0.032);
+
+            waist.scale.set(wa, 1, wa * 0.92);
+            hips.scale.set(hi, 1, hi * 0.94);
+            legL.scale.set(hi * 0.92, 1, hi * 0.92);
+            legR.scale.set(hi * 0.92, 1, hi * 0.92);
+        }
+
+        ['sliderHeight', 'sliderShoulder', 'sliderWaist', 'sliderHip'].forEach(id => {
+            document.getElementById(id).addEventListener('input', applyBodySliders);
+        });
+
+        const genderFemaleBtn = document.getElementById('genderFemaleBtn');
+        const genderMaleBtn = document.getElementById('genderMaleBtn');
+
+        genderFemaleBtn.addEventListener('click', () => {
+            genderFemaleBtn.className = 'py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-rose-500 to-fuchsia-500 text-white transition';
+            genderMaleBtn.className = 'py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+            document.getElementById('sliderHeight').value = 168;
+            document.getElementById('sliderShoulder').value = 0.94;
+            document.getElementById('sliderWaist').value = 0.88;
+            document.getElementById('sliderHip').value = 1.10;
+            applyBodySliders();
+        });
+
+        genderMaleBtn.addEventListener('click', () => {
+            genderMaleBtn.className = 'py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-violet-500 to-indigo-500 text-white transition';
+            genderFemaleBtn.className = 'py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+            document.getElementById('sliderHeight').value = 180;
+            document.getElementById('sliderShoulder').value = 1.15;
+            document.getElementById('sliderWaist').value = 1.00;
+            document.getElementById('sliderHip').value = 0.96;
+            applyBodySliders();
+        });
+
+        applyBodySliders();
+
+        // GLB / GLTF Gerçekçi Avatar Yükleme
+        const gltfLoader = new GLTFLoader();
+        const resetMannequinBtn = document.getElementById('resetMannequinBtn');
+        const avatarModeBadge = document.getElementById('avatarModeBadge');
+
+        document.getElementById('glbInput').addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const url = URL.createObjectURL(file);
+
+            gltfLoader.load(
+                url,
+                (gltf) => {
+                    if (customAvatar) scene.remove(customAvatar);
+                    customAvatar = gltf.scene;
+
+                    const box = new THREE.Box3().setFromObject(customAvatar);
+                    const size = box.getSize(new THREE.Vector3());
+                    const scale = 1.72 / (size.y || 1);
+                    customAvatar.scale.setScalar(scale);
+
+                    // Modeli zemin merkezine hizala
+                    const scaledBox = new THREE.Box3().setFromObject(customAvatar);
+                    const center = scaledBox.getCenter(new THREE.Vector3());
+                    customAvatar.position.x -= center.x;
+                    customAvatar.position.z -= center.z;
+                    customAvatar.position.y -= scaledBox.min.y;
+
+                    mannequin.visible = false;
+                    scene.add(customAvatar);
+                    resetMannequinBtn.classList.remove('hidden');
+                    avatarModeBadge.textContent = 'Özel .glb Avatar';
+                    showToast('3D avatar başarıyla yüklendi!', 'success');
+                    URL.revokeObjectURL(url);
+                },
+                undefined,
+                (err) => {
+                    console.error(err);
+                    showToast('.glb / .gltf dosyası yüklenemedi.', 'error');
+                    URL.revokeObjectURL(url);
+                }
+            );
+            e.target.value = '';
+        });
+
+        resetMannequinBtn.addEventListener('click', () => {
+            if (customAvatar) {
+                scene.remove(customAvatar);
+                customAvatar = null;
+            }
+            mannequin.visible = true;
+            resetMannequinBtn.classList.add('hidden');
+            avatarModeBadge.textContent = 'Parametrik Manken';
+            showToast('Parametrik mankene dönüldü.', 'info');
+        });
+
+        // Kamera Açısı Butonları
+        document.querySelectorAll('.cam-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const view = btn.dataset.cam;
+                controls.target.set(0, 0.92, 0);
+                if (view === 'front') camera.position.set(0, 1.35, 3.6);
+                if (view === 'side') camera.position.set(3.6, 1.25, 0);
+                if (view === 'back') camera.position.set(0, 1.35, -3.6);
+                controls.update();
+            });
+        });
+
+        function resizeThree() {
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            if (!w || !h) return;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        }
+        window.addEventListener('resize', resizeThree);
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
