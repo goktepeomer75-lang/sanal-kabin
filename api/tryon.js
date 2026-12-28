@@ -8,6 +8,7 @@ const HF_PROVIDERS = [
     {
         name: 'IDM-VTON (Birincil)',
         url: 'https://yisol-idm-vton.hf.space',
+        apiPrefix: '',
         endpoint: '/call/tryon',
         buildData: (personPath, garmentPath) => [
             {
@@ -26,6 +27,7 @@ const HF_PROVIDERS = [
     {
         name: 'Kolors Virtual Try-On (Yedek 1)',
         url: 'https://kwai-kolors-kolors-virtual-try-on.hf.space',
+        apiPrefix: '',
         endpoint: '/call/tryon',
         buildData: (personPath, garmentPath) => [
             { path: personPath, meta: { _type: 'gradio.FileData' } },
@@ -37,6 +39,7 @@ const HF_PROVIDERS = [
     {
         name: 'OOTDiffusion (Yedek 2)',
         url: 'https://levihsu-ootdiffusion.hf.space',
+        apiPrefix: '/gradio_api',
         endpoint: '/call/process_hd',
         buildData: (personPath, garmentPath) => [
             { path: personPath, meta: { _type: 'gradio.FileData' } },
@@ -52,14 +55,14 @@ const HF_PROVIDERS = [
 /**
  * Base64 görseli belirtilen Hugging Face Space sunucusuna yükleyip geçici dosya yolunu alır.
  */
-async function uploadToGradio(spaceUrl, base64Data, mimeType, fileName) {
+async function uploadToGradio(spaceUrl, apiPrefix, base64Data, mimeType, fileName) {
     const buffer = Buffer.from(base64Data, 'base64');
     const blob = new Blob([buffer], { type: mimeType || 'image/jpeg' });
 
     const formData = new FormData();
     formData.append('files', blob, fileName);
 
-    const uploadRes = await fetch(`${spaceUrl}/upload`, {
+    const uploadRes = await fetch(`${spaceUrl}${apiPrefix}/upload`, {
         method: 'POST',
         body: formData
     });
@@ -80,8 +83,8 @@ async function uploadToGradio(spaceUrl, base64Data, mimeType, fileName) {
 /**
  * Gradio SSE (Server-Sent Events) akışını okuyup tamamlanan sonuç görselinin URL'sini çıkarır.
  */
-async function waitForGradioResult(spaceUrl, endpoint, eventId) {
-    const streamRes = await fetch(`${spaceUrl}${endpoint}/${eventId}`);
+async function waitForGradioResult(spaceUrl, apiPrefix, endpoint, eventId) {
+    const streamRes = await fetch(`${spaceUrl}${apiPrefix}${endpoint}/${eventId}`);
     if (!streamRes.ok) {
         const errText = await streamRes.text();
         throw new Error(`Sonuç akışı hatası (HTTP ${streamRes.status}): ${errText}`);
@@ -108,7 +111,7 @@ async function waitForGradioResult(spaceUrl, endpoint, eventId) {
                         outputFile = outputFile[0].image;
                     }
                     if (outputFile?.url) return outputFile.url;
-                    if (outputFile?.path) return `${spaceUrl}/file=${outputFile.path}`;
+                    if (outputFile?.path) return `${spaceUrl}${apiPrefix}/file=${outputFile.path}`;
                 } catch (e) {
                     throw new Error('AI çıktısı çözümlenemedi.');
                 }
@@ -123,9 +126,47 @@ async function waitForGradioResult(spaceUrl, endpoint, eventId) {
  * Tek bir ücretsiz sağlayıcı üzerinden sanal giydirme işlemini dener.
  */
 async function tryWithProvider(provider, personPart, garmentPart) {
+    const prefix = provider.apiPrefix || '';
     const [personPath, garmentPath] = await Promise.all([
-        uploadToGradio(provider.url, personPart.data, personPart.mimeType, 'person.jpg'),
-        uploadToGradio(provider.url, garmentPart.data, garmentPart.mimeType, 'garment.jpg')
+        uploadToGradio(provider.url, prefix, personPart.data, personPart.mimeType, 'person.jpg'),
+        uploadToGradio(provider.url, prefix, garmentPart.data, garmentPart.mimeType, 'garment.jpg')
+    ]);
+
+    const callRes = await fetch(`${provider.url}${prefix}${provider.endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            data: provider.buildData(personPath, garmentPath)
+        })
+    });
+
+    if (!callRes.ok) {
+        const errText = await callRes.text();
+        throw new Error(`Kuyruğa eklenemedi (HTTP ${callRes.status}): ${errText}`);
+    }
+
+    const callData = await callRes.json();
+    const eventId = callData?.event_id;
+    if (!eventId) {
+        throw new Error('event_id alınamadı.');
+    }
+
+    return await waitForGradioResult(provider.url, prefix, provider.endpoint, eventId);
+}
+            }
+        }
+    }
+
+    throw new Error('Sunucudan zamanında yanıt alınamadı.');
+}
+
+/**
+ * Tek bir ücretsiz sağlayıcı üzerinden sanal giydirme işlemini dener.
+ */
+async function tryWithProvider(provider, personPart, garmentPart) {
+    const [personPath, garmentPath] = await Promise.all([
+        uploadToGradio(provider.url, provider.uploadPath || '/upload', personPart.data, personPart.mimeType, 'person.jpg'),
+        uploadToGradio(provider.url, provider.uploadPath || '/upload', garmentPart.data, garmentPart.mimeType, 'garment.jpg')
     ]);
 
     const callRes = await fetch(`${provider.url}${provider.endpoint}`, {
